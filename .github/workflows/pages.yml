@@ -1,0 +1,58 @@
+name: Q Stone Park investment website
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 22 * * *'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: qstone-investment-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout validated public website export
+        uses: actions/checkout@v4
+        with:
+          repository: qstonepark76/qstone-stock-analyzer
+          ref: v33-public-site
+          path: public-site
+          persist-credentials: false
+      - name: Verify source manifest and publish only approved website files
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib,json,shutil
+          p=Path("public-site");m=json.loads((p/"manifest.json").read_text())
+          assert m["schema"]=="qstone-v33-public-site-1"
+          assert all(m["coverage"][x]>=95 for x in ("base","leading","combined"))
+          d=json.loads((p/"data/v33-dashboard.json").read_text())
+          assert d["market_asof"]==m["market_asof"] and d["count"]==m["count"]
+          out=Path("site");out.mkdir()
+          files=["index.html","data/v33-dashboard.json","data/v33-chart-history.json","data/v33-performance-panel.json","data/v33-evaluation-history.json"]
+          assert set(m["files"])==set(files)
+          for f in files:
+              assert hashlib.sha256((p/f).read_bytes()).hexdigest()==m["files"][f], f
+              target=out/f;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p/f,target)
+          shutil.copyfile(p/"manifest.json",out/"manifest.json")
+          print("Website data as of",m["market_asof"],"; official recommendation",m["official_recommendation"])
+          PY
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy verified website snapshot
+        id: deployment
+        uses: actions/deploy-pages@v4
