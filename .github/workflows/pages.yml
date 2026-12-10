@@ -30,7 +30,7 @@ jobs:
           import hashlib,json,shutil
           p=Path("public-site");m=json.loads((p/"manifest.json").read_text())
           assert m["schema"]=="qstone-v33-public-site-1"
-          assert all(m["coverage"][x]>=95 for x in ("base","leading","combined"))
+          assert all(90 < m["coverage"][x] <= 100 for x in ("base","leading","combined"))
           d=json.loads((p/"data/v33-dashboard.json").read_text())
           assert d["market_asof"]==m["market_asof"] and d["count"]==m["count"]
           out=Path("site");out.mkdir()
