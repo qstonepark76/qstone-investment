@@ -28,19 +28,19 @@ jobs:
           ref: v33-public-site
           sparse-checkout: manifest.json
           sparse-checkout-cone-mode: false
-          path: public-site
+          path: export-metadata
           persist-credentials: false
       - name: Compare the certified export with the live publication
         id: state
         env:
           LIVE_MANIFEST: https://qstonepark76.github.io/qstone-investment/manifest.json
         run: |
-          echo "commit=$(git -C public-site rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git -C export-metadata rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           python - <<'PYTHON'
           import datetime as dt
           import json, os, time, urllib.request
           from pathlib import Path
-          source = json.loads(Path("public-site/manifest.json").read_text())
+          source = json.loads(Path("export-metadata/manifest.json").read_text())
           now = dt.datetime.now(dt.timezone(dt.timedelta(hours=9)))
           today = now.date() if now.hour >= 10 else now.date() - dt.timedelta(days=1)
           prior = today - dt.timedelta(days=1)
