@@ -4,7 +4,10 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '0 1 * * *'
+    - cron: '0 1 * * *' # 10:00 KST
+    - cron: '0 3 * * *' # 12:00 KST reconciliation
+    - cron: '5-55/5 1-22 * * *' # Follow late exports until the next analysis window
+    - cron: '0 2,4-22 * * *'
 permissions:
   contents: read
   pages: write
@@ -15,19 +18,63 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.state.outputs.publish }}
     steps:
       - name: Checkout validated public website export
         uses: actions/checkout@v4
         with:
           repository: qstonepark76/qstone-stock-analyzer
           ref: v33-public-site
+          sparse-checkout: manifest.json
+          sparse-checkout-cone-mode: false
+          path: public-site
+          persist-credentials: false
+      - name: Compare the certified export with the live publication
+        id: state
+        env:
+          LIVE_MANIFEST: https://qstonepark76.github.io/qstone-investment/manifest.json
+        run: |
+          echo "commit=$(git -C public-site rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          python - <<'PYTHON'
+          import datetime as dt
+          import json, os, time, urllib.request
+          from pathlib import Path
+          source = json.loads(Path("public-site/manifest.json").read_text())
+          now = dt.datetime.now(dt.timezone(dt.timedelta(hours=9)))
+          today = now.date() if now.hour >= 10 else now.date() - dt.timedelta(days=1)
+          prior = today - dt.timedelta(days=1)
+          while prior.weekday() >= 5:
+              prior -= dt.timedelta(days=1)
+          # The notice states the verified data date; it also applies on market holidays.
+          notice = today.weekday() < 5 and source["market_asof"] < prior.isoformat()
+          try:
+              with urllib.request.urlopen(os.environ["LIVE_MANIFEST"] + "?check=" + str(time.time_ns()), timeout=15) as response:
+                  live = json.load(response)
+          except (ValueError, OSError):
+              live = {}
+          publish = (live.get("source_files") != source["files"] or live.get("previous_snapshot") != notice)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print("publish=" + str(publish).lower(), file=output)
+              print("notice=" + str(notice).lower(), file=output)
+          PYTHON
+      - name: Load files from the same verified export
+        if: steps.state.outputs.publish == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: qstonepark76/qstone-stock-analyzer
+          ref: ${{ steps.state.outputs.commit }}
           path: public-site
           persist-credentials: false
       - name: Verify source manifest and publish only approved website files
+        if: steps.state.outputs.publish == 'true'
+        env:
+          PREVIOUS_SNAPSHOT: ${{ steps.state.outputs.notice }}
         run: |
           python - <<'PY'
           from pathlib import Path
-          import hashlib,json,shutil
+          import hashlib,json,shutil,os
+          from datetime import date
           p=Path("public-site");m=json.loads((p/"manifest.json").read_text())
           assert m["schema"]=="qstone-v33-public-site-1"
           assert all(90 < m["coverage"][x] <= 100 for x in ("base","leading","combined"))
@@ -39,15 +86,28 @@ jobs:
           for f in files:
               assert hashlib.sha256((p/f).read_bytes()).hexdigest()==m["files"][f], f
               target=out/f;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p/f,target)
-          shutil.copyfile(p/"manifest.json",out/"manifest.json")
+          m["source_files"]=m["files"].copy()
+          m["previous_snapshot"]=os.environ["PREVIOUS_SNAPSHOT"]=="true"
+          if m["previous_snapshot"]:
+              stamp=date.fromisoformat(m["market_asof"]).isoformat()
+              page=out/"index.html"
+              html=page.read_text()
+              assert html.count("<body>")==1
+              banner=f'<aside role="status" style="text-align:center;padding:8px;background:#fff4cf">직전 검증본 · 자료 기준일 {stamp}</aside>'
+              page.write_text(html.replace("<body>","<body>"+banner,1))
+              m["files"]["index.html"]=hashlib.sha256(page.read_bytes()).hexdigest()
+          (out/"manifest.json").write_text(json.dumps(m,ensure_ascii=False))
           print("Website data as of",m["market_asof"],"; official recommendation",m["official_recommendation"])
           PY
       - uses: actions/configure-pages@v5
+        if: steps.state.outputs.publish == 'true'
       - uses: actions/upload-pages-artifact@v3
+        if: steps.state.outputs.publish == 'true'
         with:
           path: site
   deploy:
     needs: build
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
