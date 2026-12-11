@@ -53,7 +53,7 @@ jobs:
                   live = json.load(response)
           except (ValueError, OSError):
               live = {}
-          publish = (live.get("source_files") != source["files"] or live.get("previous_snapshot") != notice)
+          publish = (live.get("daily_change_version") != 1 or live.get("source_files") != source["files"] or live.get("previous_snapshot") != notice)
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               print("publish=" + str(publish).lower(), file=output)
               print("notice=" + str(notice).lower(), file=output)
@@ -87,6 +87,26 @@ jobs:
               assert hashlib.sha256((p/f).read_bytes()).hexdigest()==m["files"][f], f
               target=out/f;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p/f,target)
           m["source_files"]=m["files"].copy()
+          m["daily_change_version"]=1
+          chart=json.loads((out/"data/v33-chart-history.json").read_text())
+          panel=json.loads((out/"data/v33-performance-panel.json").read_text())
+          asof=m["market_asof"]
+          assert chart["asof"] == panel["asof"] == asof
+          dates=sorted({day for day in panel["sessions"] if day <= asof})
+          assert len(dates)>=2 and dates[-1]==asof
+          prior,current=[day.replace("-","") for day in dates[-2:]]
+          for row in d["records"]:
+              if row.get("change_pct") is not None or row.get("price_date") != asof:
+                  continue
+              series=chart["records"].get(row["ticker"],{}).get("price",{}).get("series",[])
+              prices={point["date"]:point.get("close") for point in series}
+              before,after=prices.get(prior),prices.get(current)
+              if before and before>0 and after and after>0 and after==row.get("close"):
+                  row["change_pct"]=round((after/before-1)*100,4)
+          dashboard_path=out/"data/v33-dashboard.json"
+          dashboard_path.write_text(json.dumps(d,ensure_ascii=False,separators=(",",":")))
+          m["files"]["data/v33-dashboard.json"]=hashlib.sha256(dashboard_path.read_bytes()).hexdigest()
+          print("Daily changes available:",sum(row.get("change_pct") is not None for row in d["records"]),"/",d["count"])
           m["previous_snapshot"]=os.environ["PREVIOUS_SNAPSHOT"]=="true"
           if m["previous_snapshot"]:
               stamp=date.fromisoformat(m["market_asof"]).isoformat()
