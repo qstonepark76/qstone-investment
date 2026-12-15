@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       publish: ${{ steps.state.outputs.publish }}
+      artifact: github-pages-${{ github.run_attempt }}
     steps:
       - name: Checkout validated public website export
         uses: actions/checkout@v4
@@ -149,6 +150,7 @@ jobs:
         if: steps.state.outputs.publish == 'true'
         with:
           path: site
+          name: github-pages-${{ github.run_attempt }}
   deploy:
     needs: build
     if: needs.build.outputs.publish == 'true'
@@ -160,3 +162,5 @@ jobs:
       - name: Deploy verified website snapshot
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}
