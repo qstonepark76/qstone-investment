@@ -82,11 +82,35 @@ jobs:
           assert d["market_asof"]==m["market_asof"] and d["count"]==m["count"]
           out=Path("site");out.mkdir()
           files=["index.html","data/v33-dashboard.json","data/v33-chart-history.json","data/v33-performance-panel.json","data/v33-evaluation-history.json"]
+          import re
+          archive = set(m["files"]) - set(files)
+          for name in sorted(archive):
+              assert re.fullmatch(r"data/v33_official_recommendations/[0-9]{4}-[0-9]{2}-[0-9]{2}\.json",name)
+              files.append(name)
           assert set(m["files"])==set(files)
           for f in files:
               assert hashlib.sha256((p/f).read_bytes()).hexdigest()==m["files"][f], f
               target=out/f;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p/f,target)
           m["source_files"]=m["files"].copy()
+          official = d["snapshot_status"] == "official_recommendation_published" and d["production_published"] is True
+          assert official or (d["snapshot_status"] == "policy_admitted_pre_release" and d["production_published"] is False)
+          assert m.get("official_recommendation",official) is official
+          m["official_recommendation"]=official
+          if official:
+              latest = "data/v33_official_recommendations/" + d["market_asof"] + ".json"
+              assert latest in archive
+              snapshot = json.loads((out/latest).read_text())["snapshot"]
+              assert snapshot["official_ranking"] is True and snapshot["asof"] == d["market_asof"]
+              assert snapshot["source_ledger_sha256"] == d["validation"]["source_sha256"]
+              page = out/"index.html"
+              html = page.read_text()
+              guard = 'd.snapshot_status!=="policy_admitted_pre_release"||d.production_published!==false'
+              assert html.count(guard)==1
+              html = html.replace(guard,'d.snapshot_status!=="official_recommendation_published"||d.production_published!==true')
+              html = html.replace("통합 검토 · 운영 사이트 미변경","공식 추천").replace("통합 검토","정식 운영")
+              html = html.replace("정식 배포 전 검토용입니다.","공식 추천 원장입니다.").replace("정식 배포 전 검토","공식 추천").replace("배포 전 검토","공식 추천")
+              page.write_text(html)
+              m["files"]["index.html"]=hashlib.sha256(page.read_bytes()).hexdigest()
           m["daily_change_version"]=1
           chart=json.loads((out/"data/v33-chart-history.json").read_text())
           panel=json.loads((out/"data/v33-performance-panel.json").read_text())
