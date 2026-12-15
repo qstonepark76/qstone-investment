@@ -54,7 +54,7 @@ jobs:
                   live = json.load(response)
           except (ValueError, OSError):
               live = {}
-          publish = (live.get("daily_performance_version") != 1 or live.get("daily_change_version") != 1 or live.get("source_files") != source["files"] or live.get("previous_snapshot") != notice)
+          publish = (live.get("daily_performance_version") != 2 or live.get("daily_change_version") != 1 or live.get("source_files") != source["files"] or live.get("previous_snapshot") != notice)
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               print("publish=" + str(publish).lower(), file=output)
               print("notice=" + str(notice).lower(), file=output)
@@ -139,7 +139,7 @@ jobs:
               sys.path.insert(0, "website-tools")
               from daily_performance import enhance
               enhance(out, d, panel, m)
-          m["daily_performance_version"]=1
+          m["daily_performance_version"]=2
           dashboard_path=out/"data/v33-dashboard.json"
           dashboard_path.write_text(json.dumps(d,ensure_ascii=False,separators=(",",":")))
           m["files"]["data/v33-dashboard.json"]=hashlib.sha256(dashboard_path.read_bytes()).hexdigest()
