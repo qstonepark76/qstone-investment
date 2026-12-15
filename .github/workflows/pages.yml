@@ -54,7 +54,7 @@ jobs:
                   live = json.load(response)
           except (ValueError, OSError):
               live = {}
-          publish = (live.get("daily_change_version") != 1 or live.get("source_files") != source["files"] or live.get("previous_snapshot") != notice)
+          publish = (live.get("daily_performance_version") != 1 or live.get("daily_change_version") != 1 or live.get("source_files") != source["files"] or live.get("previous_snapshot") != notice)
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               print("publish=" + str(publish).lower(), file=output)
               print("notice=" + str(notice).lower(), file=output)
@@ -66,6 +66,12 @@ jobs:
           repository: qstonepark76/qstone-stock-analyzer
           ref: ${{ steps.state.outputs.commit }}
           path: public-site
+          persist-credentials: false
+      - name: Load daily performance calculation from this build
+        if: steps.state.outputs.publish == 'true'
+        uses: actions/checkout@v4
+        with:
+          path: website-tools
           persist-credentials: false
       - name: Verify source manifest and publish only approved website files
         if: steps.state.outputs.publish == 'true'
@@ -128,6 +134,12 @@ jobs:
               before,after=prices.get(prior),prices.get(current)
               if before and before>0 and after and after>0 and after==row.get("close"):
                   row["change_pct"]=round((after/before-1)*100,4)
+          if official:
+              import sys
+              sys.path.insert(0, "website-tools")
+              from daily_performance import enhance
+              enhance(out, d, panel, m)
+          m["daily_performance_version"]=1
           dashboard_path=out/"data/v33-dashboard.json"
           dashboard_path.write_text(json.dumps(d,ensure_ascii=False,separators=(",",":")))
           m["files"]["data/v33-dashboard.json"]=hashlib.sha256(dashboard_path.read_bytes()).hexdigest()
