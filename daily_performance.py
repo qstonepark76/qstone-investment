@@ -68,9 +68,9 @@ function drawPerformancePath(item) {
   }
   const sets = [["기본평가",item.models.base_top15.path,"var(--blue)"],["상승 선행",item.models.leading_top15.path,"var(--warn)"],["종합평가",item.models.combined_top15.path,"var(--accent)"],["KOSPI",item.benchmark_path,"var(--muted)"]];
   const all = [0,...sets.flatMap(x => x[1])].filter(valid), pad = (Math.max(...all)-Math.min(...all))*.12 || 1;
-  const min = Math.min(...all)-pad, max = Math.max(...all)+pad, x0 = 62, x1 = 700, y0 = 14, y1 = 190;
+  const min = Math.min(...all)-pad, max = Math.max(...all)+pad, mobile = window.innerWidth <= 600, x0 = 62, x1 = mobile ? 350 : 700, y0 = 14, y1 = 190;
   const x = i => x0+i/(item.dates.length-1)*(x1-x0), y = v => y0+(max-v)/(max-min)*(y1-y0);
-  const svg = svgNode("svg",{viewBox:"0 0 720 222",role:"img","aria-label":item.start+" 이후 TOP15와 KOSPI 누적수익률 비교"});
+  const svg = svgNode("svg",{viewBox:mobile ? "0 0 360 222" : "0 0 720 222",role:"img","aria-label":item.start+" 이후 TOP15와 KOSPI 누적수익률 비교"});
   const text = (value,attrs) => {const n = svgNode("text",{fill:"var(--muted)","font-size":11,...attrs}); n.textContent = value; svg.append(n);};
   for (let i=0;i<=4;i++) {
     const v = max-i*(max-min)/4;
