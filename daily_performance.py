@@ -93,7 +93,7 @@ function renderDaily(results, evaluation) {
   box.replaceChildren();
   if (!results?.length) return;
   const select = document.createElement("select");
-  select.setAttribute("aria-label", evaluation ? "평가 기준일 선택" : "공식 추천일 선택");
+  select.setAttribute("aria-label", evaluation ? "평가 기준일 선택" : "추천일 선택");
   results.forEach((item, index) => {
     select.add(new Option(item.published+" 추천 · "+item.asof+" 종가 기준", index));
   });

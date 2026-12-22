@@ -114,8 +114,8 @@ jobs:
               guard = 'd.snapshot_status!=="policy_admitted_pre_release"||d.production_published!==false'
               assert html.count(guard)==1
               html = html.replace(guard,'d.snapshot_status!=="official_recommendation_published"||d.production_published!==true')
-              html = html.replace("통합 검토 · 운영 사이트 미변경","공식 추천").replace("통합 검토","정식 운영")
-              html = html.replace("정식 배포 전 검토용입니다.","공식 추천 원장입니다.").replace("정식 배포 전 검토","공식 추천").replace("배포 전 검토","공식 추천")
+              html = html.replace("통합 검토 · 운영 사이트 미변경","추천").replace("통합 검토","정식 운영")
+              html = html.replace("정식 배포 전 검토용입니다.","추천 원장입니다.").replace("정식 배포 전 검토","추천").replace("배포 전 검토","추천")
               page.write_text(html)
               m["files"]["index.html"]=hashlib.sha256(page.read_bytes()).hexdigest()
           m["daily_change_version"]=1
