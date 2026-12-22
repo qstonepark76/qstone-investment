@@ -37,6 +37,8 @@ def daily_results(data, panel, archive, *, evaluation=False):
             start = day
         item = {"asof": day, "published": snapshot["published_at"][:10],
                 "start": start, "end": end, "models": {}}
+        if snapshot.get("scoring_version"):
+            item["scoring_version"] = snapshot["scoring_version"]
         results.append(item)
         if not start:
             continue
@@ -95,7 +97,7 @@ function renderDaily(results, evaluation) {
   const select = document.createElement("select");
   select.setAttribute("aria-label", evaluation ? "평가 기준일 선택" : "추천일 선택");
   results.forEach((item, index) => {
-    select.add(new Option(item.published+" 추천 · "+item.asof+" 종가 기준", index));
+    select.add(new Option(item.published+" 추천 · "+item.asof+" 종가 기준"+(results.some(x => x.scoring_version) && !item.scoring_version ? " · 이전 평가 방식" : ""), index));
   });
   const current = results.findIndex(item => item.start && item.start < item.end);
   select.selectedIndex = current < 0 ? 0 : current;
