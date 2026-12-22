@@ -54,7 +54,7 @@ jobs:
                   live = json.load(response)
           except (ValueError, OSError):
               live = {}
-          publish = (live.get("daily_performance_version") != 2 or live.get("daily_change_version") != 1 or live.get("source_files") != source["files"] or live.get("previous_snapshot") != notice)
+          publish = (live.get("daily_performance_version") != 3 or live.get("daily_change_version") != 1 or live.get("source_files") != source["files"] or live.get("previous_snapshot") != notice)
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               print("publish=" + str(publish).lower(), file=output)
               print("notice=" + str(notice).lower(), file=output)
@@ -134,12 +134,18 @@ jobs:
               before,after=prices.get(prior),prices.get(current)
               if before and before>0 and after and after>0 and after==row.get("close"):
                   row["change_pct"]=round((after/before-1)*100,4)
+          # Investor-flow ratios are absent when volume is zero. Together with an
+          # unchanged close this marks a quote that is not trading.
+          for row in d["records"]:
+              series=chart["records"].get(row["ticker"],{}).get("price",{}).get("series",[])
+              flow=row["base"]["detail"].get("foreign_5d") or {}
+              row["no_recent_trading"]=len(series)>=5 and len({x["close"] for x in series[-5:]})==1 and flow.get("points") is None
           if official:
               import sys
               sys.path.insert(0, "website-tools")
               from daily_performance import enhance
               enhance(out, d, panel, m)
-          m["daily_performance_version"]=2
+          m["daily_performance_version"]=3
           dashboard_path=out/"data/v33-dashboard.json"
           dashboard_path.write_text(json.dumps(d,ensure_ascii=False,separators=(",",":")))
           m["files"]["data/v33-dashboard.json"]=hashlib.sha256(dashboard_path.read_bytes()).hexdigest()
